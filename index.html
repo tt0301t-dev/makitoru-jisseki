@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>マキトルくん 実績さがし</title>
+<style>
+  :root { --ink:#1f2937; --sub:#6b7280; --line:#e5e7eb; --bg:#f7f8fa; --s:#16a34a; --a:#0ea5e9; --b:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;
+         color:var(--ink); background:var(--bg); -webkit-text-size-adjust:100%; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:18px 16px; }
+  .wrap { max-width:880px; margin:0 auto; padding:0 16px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .meta { color:var(--sub); font-size:12px; }
+  .search { position:sticky; top:0; background:var(--bg); padding:14px 0; z-index:5; }
+  #q { width:100%; padding:14px 16px; font-size:17px; border:2px solid var(--line); border-radius:12px; outline:none; }
+  #q:focus { border-color:var(--a); }
+  .hint { color:var(--sub); font-size:12px; margin-top:6px; }
+  .chips button { font-size:13px; border:1px solid var(--line); background:#fff; border-radius:999px;
+                  padding:6px 12px; margin:6px 6px 0 0; cursor:pointer; }
+  .count { font-size:13px; color:var(--sub); margin:10px 0; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:10px 0; }
+  .c-top { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .co { font-size:16px; font-weight:700; }
+  .ind { color:var(--sub); font-size:13px; }
+  .badge { font-size:12px; font-weight:700; color:#fff; padding:3px 10px; border-radius:999px; white-space:nowrap; }
+  .S{background:var(--s);} .A{background:var(--a);} .B{background:var(--b);} .X{background:#9ca3af;}
+  .nums { display:flex; gap:18px; margin-top:10px; flex-wrap:wrap; }
+  .num .v { font-size:18px; font-weight:700; }
+  .num .k { font-size:11px; color:var(--sub); }
+  .tag { display:inline-block; font-size:11px; color:var(--sub); border:1px solid var(--line);
+         border-radius:6px; padding:1px 7px; margin-right:6px; }
+  footer { color:var(--sub); font-size:12px; line-height:1.7; padding:24px 0 60px; }
+  .gate { max-width:420px; margin:14vh auto; background:#fff; border:1px solid var(--line);
+          border-radius:14px; padding:26px; text-align:center; }
+  .gate input { width:100%; padding:12px; font-size:16px; border:2px solid var(--line); border-radius:10px; margin:14px 0; }
+  .gate button { width:100%; padding:12px; font-size:16px; font-weight:700; color:#fff; background:var(--ink);
+                 border:0; border-radius:10px; cursor:pointer; }
+  .err { color:#dc2626; font-size:13px; min-height:18px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+
+<div id="gate" class="gate">
+  <h1>マキトルくん 実績さがし</h1>
+  <p style="color:#6b7280;font-size:13px">社内用ページです。合言葉を入力してください。</p>
+  <input id="pass" type="password" placeholder="合言葉" autocomplete="off">
+  <button id="enter">ひらく</button>
+  <div class="err" id="err"></div>
+</div>
+
+<div id="app" class="hidden">
+  <header><div class="wrap">
+    <h1>マキトルくん 実績さがし</h1>
+    <div class="meta" id="meta"></div>
+  </div></header>
+  <div class="wrap">
+    <div class="search">
+      <input id="q" type="search" placeholder="例：リフォーム / 美容 / 飲食 / 広告 …">
+      <div class="chips" id="chips"></div>
+      <div class="hint">業種や施策を日本語で入れると、過去の実績が出ます。</div>
+    </div>
+    <div class="count" id="count"></div>
+    <div id="list"></div>
+    <footer>
+      ・「ランク」は社内の自信度の目安です（<b>自信を持って出せる＝S</b> ＞ 出せる＝A ＞ 数字あり=B）。<br>
+      ・ここに出るのは数字が現実的で矛盾のない実績だけ（明らかにおかしい数字・成果未確定・商材ズレ疑いは除いてあります）。<br>
+      ・大きな提案で使う前は、念のため担当に最新状況の確認を。LP証拠が無いだけで商材違いが潜む可能性はゼロではありません。<br>
+      ・数字は <span id="asof2"></span> 時点。最新の運用結果とは異なる場合があります。
+    </footer>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s)
+async function decrypt(passphrase, blob) {
+  const dec = new TextDecoder(), enc = new TextEncoder()
+  const b = s => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+  const km = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey'])
+  const key = await crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt:b(blob.salt), iterations:blob.iter, hash:'SHA-256' },
+    km, { name:'AES-GCM', length:256 }, false, ['decrypt'])
+  const pt = await crypto.subtle.decrypt({ name:'AES-GCM', iv:b(blob.iv) }, key, b(blob.ct))
+  return JSON.parse(dec.decode(pt))
+}
+
+let DATA = null
+function rankClass(c){ return ({S:'S',A:'A',B:'B'})[c] || 'X' }
+function card(r){
+  const cpa = r.cpa!=null ? '¥'+Number(r.cpa).toLocaleString() : '—'
+  const cv  = r.cv!=null ? Number(r.cv).toLocaleString()+'件' : '—'
+  return `<div class="card">
+    <div class="c-top">
+      <div><span class="co">${esc(r.company)}</span> <span class="ind">${esc(r.industry)}</span></div>
+      <span class="badge ${rankClass(r.rank_code)}">${esc(r.rank)}</span>
+    </div>
+    <div><span class="tag">施策: ${esc(r.service)}</span><span class="tag">CV地点: ${esc(r.cvp)}</span><span class="tag">${esc(r.churn)}</span></div>
+    <div class="nums">
+      <div class="num"><div class="v">${cpa}</div><div class="k">CPA（獲得単価）</div></div>
+      <div class="num"><div class="v">${cv}</div><div class="k">CV（獲得数）</div></div>
+    </div>
+  </div>`
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])) }
+function render(q){
+  q = (q||'').trim()
+  let rows = DATA.rows
+  if(q){ const k=q.toLowerCase(); rows = rows.filter(r =>
+    (r.company+r.industry+r.service+r.cvp).toLowerCase().includes(k)) }
+  $('#count').textContent = `${rows.length} 件`
+  $('#list').innerHTML = rows.map(card).join('') || '<div class="card">該当なし。別の言葉でためしてください（例：広告 / SEO / EC）。</div>'
+}
+function boot(data){
+  DATA = data
+  $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden')
+  $('#meta').textContent = `データ時点 ${data.data_as_of}／公開できる実績 ${data.count} 件`
+  $('#asof2').textContent = data.data_as_of
+  const chips = ['リフォーム','美容','飲食','広告','SEO','EC','不動産','フィットネス']
+  $('#chips').innerHTML = chips.map(c=>`<button>${c}</button>`).join('')
+  $('#chips').onclick = e => { if(e.target.tagName==='BUTTON'){ $('#q').value=e.target.textContent; render($('#q').value) } }
+  $('#q').addEventListener('input', e => render(e.target.value))
+  render('')
+}
+async function tryOpen(){
+  const pass = $('#pass').value
+  if(!pass){ return }
+  $('#err').textContent = '確認中…'
+  try {
+    const blob = await (await fetch('data.enc.json?_='+Date.now())).json()
+    const data = await decrypt(pass, blob)
+    sessionStorage.setItem('mk_pass', pass)
+    boot(data)
+  } catch(e){ $('#err').textContent = '合言葉が違うようです。' }
+}
+$('#enter').onclick = tryOpen
+$('#pass').addEventListener('keydown', e => { if(e.key==='Enter') tryOpen() })
+// セッション中は再入力不要
+const saved = sessionStorage.getItem('mk_pass')
+if(saved){ $('#pass').value = saved; tryOpen() }
+</script>
+</body>
+</html>
